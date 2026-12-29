@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# EchoDesk local files
+.DS_Store
+.venv/
+.env.*
+*.pyc
+*.db*
+*.sqlite*
+*.pem

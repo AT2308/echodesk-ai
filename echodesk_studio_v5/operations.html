@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EchoDesk AI · Operations</title>
+<link rel="stylesheet" href="/assets/design.css"><style>
+#gate{margin:12vh auto;width:min(410px,92%);padding:32px}#gate>*{margin-bottom:14px}#gate input,#gate button{width:100%}input,select,.search{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:white}.search input{padding:0;border:none;width:180px}
+#notice,#error{color:#b63828;text-align:center}#notice:empty{display:none}
+.top{margin:23px 0 18px}.seg{background:#e8ebf2;padding:4px;border-radius:12px;display:flex}.seg button{font-size:13px;padding:6px 15px;border-radius:9px;color:var(--sub)}button[aria-pressed=true]{background:white;color:var(--blue);box-shadow:0 1px 5px #34488516;font-weight:600}
+#metrics,.charts{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px}
+.stat{padding:17px 20px;display:flex;align-items:center;gap:14px}.stat i{display:grid;place-items:center;width:44px;height:44px;border-radius:14px}.stat svg{width:23px;height:23px}.stat strong{display:block;font-size:29px;line-height:1.12;letter-spacing:-1px}
+.charts{grid-template-columns:1.45fr 1fr}.charts section,.queue{padding:18px 22px}
+#bars{height:147px;display:flex;gap:4%;background:repeating-linear-gradient(0deg,#eef0f6 0 1px,transparent 1px 36px);background-position:0 -23px;margin-top:8px}
+#bars button{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:12px;color:var(--sub);white-space:nowrap}
+#bars b{width:min(42px,90%);background:linear-gradient(#7885fc,#5156db);border-radius:7px 7px 0 0;margin:4px 0 6px;min-height:2px}
+#bars button:hover b,#bars button.selected b{background:#242ba7}
+.mix{display:flex;align-items:center;justify-content:space-evenly;gap:9%;height:155px}
+#ring{width:142px;height:142px;border-radius:50%;display:grid;place-items:center;flex-shrink:0}
+#ring div{width:73%;height:73%;border-radius:50%;background:white;display:grid;place-content:center;text-align:center}#ring strong{font-size:28px;line-height:1.1}
+#services{flex:1}#services button{width:100%;padding:9px;border-radius:10px;font-size:14px}#services button:hover,.selected{background:#f2f4ff}#services i{width:10px;height:10px;border-radius:4px}
+.queue{margin-bottom:20px}.item{width:100%;display:grid;grid-template-columns:1fr 1fr .75fr 1.35fr 1fr 1.2fr 20px;align-items:center;text-align:left;border-top:1px solid var(--line);padding:12px 6px;font-size:14px}.item:hover{background:var(--paper)}.titles{font-size:12px;color:var(--sub);border:none;margin-top:5px;font-weight:600}
+.tag{border-radius:20px;background:#eef1f7;color:#53627c;padding:4px 10px;font-weight:600;font-size:12px;width:fit-content}.resolved{color:#007858;background:#e1f8ef}.review{color:var(--blue);background:#eceeff}.warning{color:#ac5105}
+#clear{color:var(--blue);margin-top:10px}#list p{padding:30px;text-align:center;color:var(--sub)}
+#timeline{max-height:40vh;overflow:auto;margin:15px 0}#timeline div{padding:10px 0;border-top:1px solid var(--line)}footer{padding-bottom:20px}
+@media(max-width:960px){.charts{grid-template-columns:1fr}.stat{padding:12px;gap:7px}.stat i{width:32px;height:32px}.item{grid-template-columns:1fr 1fr .6fr 1.3fr 1fr 14px}.item>:nth-child(6){display:none}}
+@media(max-width:740px){#metrics{grid-template-columns:1fr 1fr;gap:9px}.top,.filters,.queue>.row{flex-wrap:wrap}#sync,.titles,nav .btn span{display:none}.queue,.charts section{padding:14px}.item{grid-template-columns:1fr 1fr 1fr;gap:7px;font-size:13px}.item>:nth-child(7){display:none}.item>:nth-child(4){grid-column:span 2}.item>:nth-child(3)::after{content:" reports"}#bars{gap:1%}#bars button{font-size:10px}.search input{width:130px}#ring{width:112px;height:112px}.mix{gap:4%}.filters{margin:6px 0}.stat strong{font-size:24px}.stat small{font-size:12px}}
+#services button{padding:3px 7px;font-size:13px}
+.sla{display:flex;flex-wrap:wrap;gap:10px 20px;color:var(--sub);font-size:13px;padding:12px 0}
+.late{color:#b93630;font-weight:600}.insight{background:#f2f4ff;border-radius:12px;padding:12px;margin:10px 0;font-size:14px}
+.item small{display:block}
+@media(max-width:650px){.mix{gap:2%}#services button{font-size:12px}}
+#performance{display:grid;grid-template-columns:repeat(4,1fr);padding:15px 0;margin-bottom:16px;background:#192444;color:white}
+#performance>*{padding:0 20px;text-align:left;border-left:1px solid #ffffff25}
+#performance small{color:#c5d1f7;display:block}#performance b{font-size:23px;letter-spacing:-.6px}
+#performance button{color:#ffce9b}#performance button:hover{background:#ffffff12}
+#brief{font-size:14px;margin:12px 0;overflow-wrap:anywhere}#brief p{margin:5px 0 12px}
+#detail{width:min(540px,94%);max-height:90vh;overflow:auto}
+#plot{padding:3px;font-weight:600;color:var(--ink);font-size:16px}
+.p1,.p2,.p3,.p4{font-weight:700;display:inline-block;padding:3px 7px;border-radius:7px;font-size:12px;margin-right:5px}
+.p1{background:#ffe9eb;color:#ae1534}.p2{background:#fff1df;color:#a54b00}.p3{background:#e8eeff;color:#344fb0}.p4{background:#edf1f5;color:#475467}
+@media(max-width:740px){#performance{grid-template-columns:1fr 1fr;row-gap:14px}#performance>*{padding:0 13px}#performance b{font-size:19px}}
+</style>
+<header><nav><div class="brand"><i data-icon="sound"></i>EchoDesk<em>AI</em><span class="label">Operations</span></div><div class="flex"><a href="/" class="small">Employee portal</a><button class="btn" id="logout" hidden aria-label="Sign out"><i data-icon="exit"></i><span>Sign out</span></button></div></nav></header>
+<p role="alert" id="notice"></p>
+<form class="card" id="gate"><i class="symbol" data-icon="lock"></i><h2>Operations sign-in</h2><p class="small">Enter the access code printed in the VS Code terminal when you started EchoDesk.</p><input type="password" id="code" required autocomplete="off" aria-label="Access code" placeholder="Access code"><button class="btn primary">Sign in</button></form>
+<main hidden id="board">
+<div class="row top"><h1>Incident overview</h1><div class="flex"><span id="sync" class="small"></span><div class="seg"><button data-days="0">All time</button><button data-days="7">7 days</button><button data-days="1">24 hours</button></div></div></div>
+<div id="metrics"></div>
+<div id="performance" class="card"></div><div class="charts"><section class="card"><div class="row"><select id="plot" aria-label="Trend measure"><option>Report volume</option><option>New incidents</option></select><small id="range"></small></div><div id="bars"></div></section>
+<section class="card"><h2>Reports by service</h2><div class="mix"><div id="ring"><div><strong id="total"></strong><small>Reports</small></div></div><div id="services"></div></div></section></div>
+<section class="card queue"><div class="row"><h2>Incident queue <small id="count"></small></h2><div class="flex filters"><label class="search small"><span data-icon="search"></span><input type="search" id="query" placeholder="Search ID or service" aria-label="Search ID or service"></label><select id="filter" aria-label="Filter queue"><option>All incidents</option><option>Active major</option><option>P1</option><option>P2</option><option>P3</option><option>P4</option><option>Needs review</option><option>Overdue</option><option>Due soon</option><option>Open</option><option>In review</option><option>Resolved</option></select></div></div>
+<div class="sla" id="summary"></div><button id="clear" hidden></button><div class="item titles"><span>Incident</span><span>Service</span><span>Reports</span><span>Priority &amp; impact</span><span>Status</span><span>Resolution SLA</span></div><div id="list"></div></section>
+<footer>MTTR and SLA compliance cover resolved incidents with reports in the selected period. Select a bar or service to filter the queue. Counts in the queue include the full incident history. Impact signals need human verification.</footer></main>
+<dialog id="detail"><div class="row"><h2 id="title"></h2><button id="close" class="cross" data-icon="close" aria-label="Close"></button></div><p id="reason"></p><div id="insight" class="insight"></div><button class="btn primary" id="generate">Generate handover</button><div id="brief" role="status"></div><div id="timeline"></div><div class="row"><select id="status" aria-label="Review status"><option>Open</option><option>In review</option><option>Resolved</option></select><button class="btn primary" id="save">Save status</button></div><p role="alert" id="error"></p></dialog>
+<script src="/assets/shared.js"></script><script src="/assets/operations.js"></script></html>

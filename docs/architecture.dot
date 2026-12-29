@@ -1,0 +1,31 @@
+digraph EchoDesk {
+ graph [rankdir=TB, bgcolor="#f7f9ff",pad=.38,nodesep=.48,ranksep=.47,labelloc=t,label="EchoDesk AI    /    Voice and incident flow\n ",fontname="DejaVu Sans Bold",fontsize=23,fontcolor="#192444"]
+ node [shape=box,style="rounded,filled",fontname="DejaVu Sans",fontsize=13,margin=".23,.16",fillcolor="white",color="#c6d0e7",fontcolor="#172340"]
+ edge [fontname="DejaVu Sans",fontsize=10,color="#6673ae",fontcolor="#445181",arrowsize=.72]
+ phone [label="Caller"]
+ voice [label="Twilio Programmable Voice",fillcolor="#e5e9ff"]
+ relay [label="ConversationRelay\nSpeech recognition and playback",fillcolor="#e5e9ff"]
+ hook [label="FastAPI   /voice\nValidate signature and return TwiML"]
+ adapter [label="FastAPI   /relay\nValidate socket and handle turns"]
+ browser [label="Employee browser\nLocal speech or text"]
+ core [label="Echo dialogue manager\nCollect, correct and confirm",fillcolor="#3844bc",fontcolor="white"]
+ model [label="Ollama · Qwen 3.5 4B\nLocal inference",fillcolor="#ddf6f1"]
+ store [label="SQLite\nReports, checks and review history"]
+ ops [label="Operations dashboard\nPriority, SLA and incident timeline",fillcolor="#192444",fontcolor="white"]
+ brief [label="Handover drafts\nBounded recommendations"]
+ phone -> voice [dir=both]
+ voice -> hook [label="  Signed HTTPS POST",dir=both]
+ voice -> relay [dir=both]
+ relay -> adapter [label="  Secure WebSocket",dir=both]
+ adapter -> core [dir=both]
+ browser -> core [dir=both,label="  /turn"]
+ core -> model [dir=both]
+ core -> store [label="  Confirmed reports"]
+ store -> ops [dir=both]
+ ops -> brief [dir=both,label="  Operator request"]
+ brief -> model [dir=both]
+ {rank=same;hook;relay}
+ {rank=same;browser;adapter}
+ {rank=same;core;model}
+ {rank=same;store;brief}
+}
