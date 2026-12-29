@@ -1,0 +1,22 @@
+[Unit]
+Description=EchoDesk ops
+After=network-online.target ollama.service
+Wants=network-online.target
+[Service]
+User=echodesk
+Group=echodesk
+WorkingDirectory=/opt/echodesk
+StateDirectory=echodesk
+Environment=HOME=/var/lib/echodesk
+Environment=PYTHONDONTWRITEBYTECODE=1
+
+ExecStart=/opt/echodesk/.venv/bin/python -m uvicorn echodesk_studio_v5.app:app --host 127.0.0.1 --port 8012 --workers 1 --no-access-log
+Restart=on-failure
+RestartSec=5
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+[Install]
+WantedBy=multi-user.target
