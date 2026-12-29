@@ -30,7 +30,10 @@ BOOK = {
 }
 
 def matches(text):
-    return [k for k,v in BOOK.items() if re.search(r"\b(?:"+v[0]+r")\b",text,re.I)]
+    labels=[k for k,v in BOOK.items() if re.search(r"\b(?:"+v[0]+r")\b",text,re.I)]
+    if "VPN" in labels and "Sign-in" in labels and not re.search(r"\b(and|also|plus)\s+(?:my )?(?:sign.in|login|mfa)",text):
+        labels.remove("Sign-in")
+    return labels
 
 def urgency(text):
     if re.search(r"\b(not urgent|low priority|minor|can wait|have a workaround|can still work)\b", text):
@@ -48,13 +51,26 @@ def signal(row):
     team=any(x["scope"]=="team" for x in reports)
     blocked=any(x["urgency"]=="Urgent" for x in reports)
     # Reports sorted newest first. Preserve the highest signal across this incident.
-    burst=any(a["created"]-b["created"]<=900 for a,b in zip(reports,reports[2:]))
-    major=burst or (team and blocked)
+    seen=set()
+    window={}
+    burst=False
+    first=None
+    for i,x in enumerate(reversed(reports)):
+        session=x.get('origin',i)
+        seen.add(session)
+        window[session]=x["created"]
+        window={k:t for k,t in window.items() if x["created"]-t<=900}
+        burst |= len(window)>=3
+        if first is None and (len(seen)>1 or x["scope"]=="team" or x["urgency"]=="Urgent"):
+            first=x["created"]-reports[-1]["created"]
+    count=len(seen)
+    major=burst or any(x["scope"]=="team" and x["urgency"]=="Urgent" for x in reports)
+    row.update(sessions=count,detect=first)
     if major:
-        rank,reason="P1","Three reports within 15 minutes" if burst else "Team impact and urgent work"
+        rank,reason="P1","Three sessions within 15 minutes" if burst else "Team impact and urgent work"
     elif team or count>1 or blocked:
-        rank,reason="P2","Team impact" if team else ("Multiple reports" if count>1 else "Urgent individual issue")
-    elif reports[0]["urgency"]=="Low":
+        rank,reason="P2","Team impact" if team else ("Multiple sessions" if count>1 else "Urgent individual issue")
+    elif all(x["urgency"]=="Low" for x in reports):
         rank,reason="P4","Low urgency reported"
     else:
         rank,reason="P3","Individual issue"

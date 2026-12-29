@@ -3,7 +3,7 @@ import os
 import re
 from pathlib import Path
 from fastapi.responses import HTMLResponse
-from echodesk_studio_v5.phone import app, host
+from echodesk_studio_v6.phone import app, host
 
 number = os.environ["DEMO_NUMBER"]
 if not re.fullmatch(r"\+[1-9][0-9]{7,14}", number):

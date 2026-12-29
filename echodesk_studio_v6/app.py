@@ -99,15 +99,16 @@ def incidents():
         return []
     try:
         with closing(connect()) as con:
+            if not con.execute("SELECT 1 FROM sqlite_master WHERE name='reports'").fetchone():return []
             groups={}
             rows=con.execute("""SELECT r.incident,r.service,r.scope,r.onset_minutes,r.created,
-                       v.status,v.report_count,v.changed,c.step,ch.channel,u.urgency
-                       FROM reports r LEFT JOIN ed_urgency u ON u.session=r.session LEFT JOIN ed_channels ch ON ch.session=r.session LEFT JOIN ed_checks c ON r.session=c.session LEFT JOIN ed_reviews v ON r.incident=v.incident
+                       v.status,v.report_count,v.changed,c.step,ch.channel,u.urgency,e.origin,e.symptom,e.site,e.period
+                       FROM reports r JOIN evidence e USING(session) LEFT JOIN ed_urgency u ON u.session=r.session LEFT JOIN ed_channels ch ON ch.session=r.session LEFT JOIN ed_checks c ON r.session=c.session LEFT JOIN ed_reviews v ON r.incident=v.incident
                        ORDER BY r.created DESC,r.rowid DESC""")
-            for n,service,scope,minutes,stamp,status,count,changed,step,channel,urgency in rows:
+            for n,service,scope,minutes,stamp,status,count,changed,step,channel,urgency,origin,symptom,site,period in rows:
                 row=groups.setdefault(n,dict(id=f"INC-{n}",service=service,latest=stamp,
                        history=[],reports=[],status=status or "Open",changed=changed,reviewed=count or 0))
-                row["reports"].append(dict(urgency=urgency or "Normal",channel=channel or "Legacy",scope=scope,minutes=minutes,created=stamp,attempt=BOOK[service][step] if step in (1,2) and service in BOOK else None))
+                row["reports"].append(dict(origin=origin,site=site,symptom=symptom,period=period,urgency=urgency or "Normal",channel=channel or "Legacy",scope=scope,minutes=minutes,created=stamp,attempt=BOOK[service][step] if step in (1,2) and service in BOOK else None))
                 if status=="Resolved" and len(row["reports"])>count:
                     row.update(status="Open",changed=None)
             for n,status,stamp in con.execute("SELECT * FROM ed_history ORDER BY rowid DESC"):
@@ -115,6 +116,13 @@ def incidents():
                     groups[n]["history"].append(dict(status=status,stamp=stamp))
             for row in groups.values():
                 signal(row)
+                for x in row["reports"]: x.pop("origin")
+                for field in ("symptom","site"):
+                    row[field]=sorted({x[field] for x in row["reports"] if x[field]})
+                row["strength"]="Single session" if row["sessions"]==1 else (
+                    "Matching symptom" if all(x["symptom"] for x in row["reports"]) else "Provisional match")
+                row["basis"]="Same service within 15 minutes of the previous report" if len(row["reports"])>1 else "First report"
+
             return list(groups.values())
     except sqlite3.Error as exc:
         raise HTTPException(503,"Unable to read the local database.") from exc
@@ -149,3 +157,14 @@ async def incident_brief(number:int):
     if not row or row["service"] not in BOOK:
         raise HTTPException(404)
     return dict(await brief(row),count=len(row["reports"]),revision=len(row["history"]))
+
+@app.get("/activity",dependencies=[Depends(require_admin)])
+def activity():
+    empty=dict(turns=0,fixed=0,saved=0,ms=None,requests=0,fallbacks=0)
+    if not storage.DB.exists():return empty
+    with closing(sqlite3.connect(storage.DB)) as c:
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE name='events'").fetchone():return empty
+        values=c.execute("""SELECT count(*),sum(outcome='fixed'),sum(outcome='saved'),
+            round(avg(ms)),sum(requests),sum(fallbacks) FROM events WHERE stamp>=?""",
+            (int(time.time())-86400,)).fetchone()
+        return dict(zip(empty,values)) if values[0] else empty

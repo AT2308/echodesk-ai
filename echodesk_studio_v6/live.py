@@ -16,7 +16,7 @@ def main():
     if not token:raise SystemExit("Missing token.")
     os.environ['TWILIO_AUTH_TOKEN']=token
     print(f"Incoming voice webhook · POST https://{parsed.netloc}/voice")
-    uvicorn.run('echodesk_studio_v5.phone:app',host='127.0.0.1',port=8003,access_log=False)
+    uvicorn.run('echodesk_studio_v6.phone:app',host='127.0.0.1',port=8003,access_log=False)
 
 if __name__=='__main__':
     main()

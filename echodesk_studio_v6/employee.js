@@ -2,7 +2,7 @@
 const R=window.SpeechRecognition||window.webkitSpeechRecognition,
 synth=window.speechSynthesis,field=$('words'),log=$('log'),state=$('state');
 let id,active=false,closed=false,busy=false,generation=0,rec=null,timer,utterance,last;
-const greeting="Hello! Welcome to EchoDesk. I’m Echo, your virtual IT assistant. How can I help you today?";
+const greeting="Hi, I’m Echo, your IT assistant. What’s getting in the way of your work today?";
 function controls(){
  $('start').hidden=active||closed;$('again').hidden=!closed;$('pause').hidden=!active;$('end').hidden=closed||(!active&&$('startText').textContent!=='Resume');
  $('reset').hidden=active||closed||log.children.length<2;$('wave').classList.toggle('on',active);

@@ -10,7 +10,7 @@ StateDirectory=echodesk
 Environment=HOME=/var/lib/echodesk
 Environment=PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/echodesk/voice.env
-ExecStart=/opt/echodesk/.venv/bin/python -m uvicorn deploy.gateway:app --host 127.0.0.1 --port 8003 --workers 1 --no-access-log
+ExecStart=/opt/echodesk/.venv/bin/python -m uvicorn deploy_v6.gateway:app --host 127.0.0.1 --port 8003 --workers 1 --no-access-log
 Restart=on-failure
 RestartSec=5
 UMask=0077

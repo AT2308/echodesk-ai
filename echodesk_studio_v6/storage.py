@@ -1,5 +1,7 @@
 from .playbooks import BOOK, matches
 import sqlite3
+from contextlib import closing
+from .evidence import match, inference
 import time
 import uuid
 from pathlib import Path
@@ -9,7 +11,7 @@ import httpx
 
 from pydantic import BaseModel, Field
 
-DB = Path.home() / ".echodesk" / "demo.sqlite3"
+DB = Path.home() / ".echodesk" / "v6.sqlite3"
 MODEL = "qwen3.5:4b"
 
 
@@ -56,9 +58,11 @@ async def check_for(service, text):
             r.raise_for_status()
             answer=r.json()['message']['content'].strip()
             if answer in ('1','2'):
+                inference(True)
                 return int(answer)
     except (httpx.HTTPError,KeyError,TypeError,ValueError,AttributeError):
         pass
+    inference(False)
     import re
     return 2 if re.search(r"send|outbox|weak|signal|queue|paused|profile|microphone|audio|sound|mfa",text,re.I) else 1
 
@@ -80,20 +84,46 @@ def record(key, s):
         channels(con)
         now = int(time.time())
         row = con.execute("SELECT incident FROM reports WHERE session=?", (key,)).fetchone()
+        schema(con)
         if not row:
-            row = con.execute("""SELECT incident FROM reports WHERE service=? AND created>?
-                                 ORDER BY rowid DESC LIMIT 1""",(s["service"],now-900)).fetchone()
+            found=match(con,s,now)
+            row=(found,) if found else None
         incident = (row or con.execute("SELECT coalesce(max(incident),1000)+1 FROM reports").fetchone())[0]
         con.execute("INSERT OR IGNORE INTO reports VALUES (?,?,?,?,?,?)",
                     (key, incident, s["service"], s["scope"], s["minutes"], now))
         con.execute("INSERT OR IGNORE INTO ed_checks VALUES(?,?)",(key,s.get("attempt",0)))
         con.execute("INSERT OR IGNORE INTO ed_channels VALUES(?,?)",(key,s.get("channel","Browser")))
         con.execute("INSERT OR IGNORE INTO ed_urgency VALUES(?,?)",(key,s.get("urgency","Normal")))
-        count, team = con.execute("SELECT count(*), max(scope='team') FROM reports WHERE incident=?",
+        con.execute("INSERT OR IGNORE INTO evidence VALUES (?,?,?,?,?)",
+                    (key,s.get("origin",key),s.get("symptom"),s.get("site"),s.get("period")))
+        count, team, sessions = con.execute("SELECT count(*), max(scope='team'), count(distinct origin) FROM reports JOIN evidence USING(session) WHERE incident=?",
                                   (incident,)).fetchone()
         con.commit()
-        return incident, count, bool(team or count >= 2)
+        return incident, count, bool(team or sessions >= 2)
     finally:
         con.close()
 
 
+
+def schema(con):
+    con.execute("""CREATE TABLE IF NOT EXISTS evidence(
+       session TEXT PRIMARY KEY, origin TEXT, symptom TEXT, site TEXT, period TEXT)""")
+    con.execute("""CREATE TABLE IF NOT EXISTS ed_reviews(
+        incident INTEGER PRIMARY KEY, status TEXT, report_count INTEGER, changed INTEGER)""")
+
+def recent(s):
+    if not DB.is_file(): return False
+    try:
+        with closing(sqlite3.connect(DB,timeout=.2)) as con:
+            return match(con,s,int(time.time()),True) is not None
+    except sqlite3.Error:
+        return False
+
+def stats(turn_ms,usage,outcome):
+    try:
+        DB.parent.mkdir(parents=True,exist_ok=True)
+        with closing(sqlite3.connect(DB,timeout=.2)) as con,con:
+            con.execute("CREATE TABLE IF NOT EXISTS events(stamp INT,ms INT,requests INT,fallbacks INT,outcome TEXT)")
+            con.execute("INSERT INTO events VALUES(?,?,?,?,?)",(int(time.time()),turn_ms,*usage,outcome))
+    except (sqlite3.Error,OSError):
+        pass

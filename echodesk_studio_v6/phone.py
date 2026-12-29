@@ -1,6 +1,6 @@
-"""Run python -m echodesk_studio_v5.phone for an offline test. For live use, set PUBLIC_HOST
+"""Run python -m echodesk_studio_v6.phone for an offline test. For live use, set PUBLIC_HOST
 (hostname only) and TWILIO_AUTH_TOKEN in the environment, then run
-python -m uvicorn echodesk_studio_v5.phone:app --host 127.0.0.1 --port 8003
+python -m uvicorn echodesk_studio_v6.phone:app --host 127.0.0.1 --port 8003
 Forward only this port through HTTPS/WSS. Set the Twilio number's incoming
 voice webhook to POST https://YOUR_PUBLIC_HOST/voice. Use fictional data.
 """
@@ -24,7 +24,7 @@ else:
 validator = RequestValidator(token)
 url = f"https://{host}/voice"
 socket = f"wss://{host}/relay"
-welcome = ("Hello! Welcome to EchoDesk. I'm Echo, your virtual IT assistant. Use fictional details only. "
+welcome = ("Welcome to EchoDesk. I'm Echo, your AI service desk assistant. Use fictional details only. "
            "Please skip passwords and codes. How can I help you today?")
 
 

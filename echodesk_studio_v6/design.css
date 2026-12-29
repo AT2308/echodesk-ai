@@ -22,3 +22,16 @@ dialog::backdrop{background:#1720344d;backdrop-filter:blur(4px)}.cross{width:32p
 .dot{width:8px;height:8px;border-radius:50%;background:#0aab87;display:inline-block;box-shadow:0 0 0 4px #16b58214;margin:0 4px}
 @media(max-width:650px){.label{display:none}nav{height:57px}.brand{font-size:19px}.brand i{width:32px;height:32px}.btn{padding:9px 12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.activity{padding:16px 22px;margin-bottom:16px}
+.activity summary{cursor:pointer;font-size:15px;font-weight:700}
+.activity small{font-weight:400}
+.activity summary small{margin-left:10px}
+#activity{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:12px;margin:14px 0}
+#activity strong{display:block;color:#414ac8;font-size:21px}
+#detail .drafts{display:flex;flex-wrap:wrap;gap:8px}
+#detail .drafts .btn{font-size:13px;padding:11px}
+#detail .drafts .btn:not(.primary){background:#edf0ff;color:#323994}
+#brief textarea{width:100%;font:inherit;padding:12px;border-radius:12px;border:1px solid #b9c4ef;margin:10px 0;line-height:1.5;color:inherit}
+#detail .insight strong{display:block;margin-top:8px}
+#summary{flex-wrap:wrap}

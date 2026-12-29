@@ -1,6 +1,8 @@
 from .playbooks import BOOK, matches, urgency
 from .storage import check_for
 import uuid
+from .evidence import details, inference
+from .storage import recent
 import asyncio
 import httpx
 from .storage import MODEL
@@ -32,6 +34,8 @@ def duration(text):
     return ...
 
 def impact(text):
+    if re.search(r"\b(me and|and me|others too|two colleagues|my colleagues|my coworkers)\b",text):
+        return "team"
     if re.search(r"\b(not just me|not only me|everyone on my team)\b", text):
         return "team"
     if re.search(r"\b(only me|just me|just for me|only for me|just myself|only affects me|just affecting me|only affecting me|me alone|no one else|nobody else|not the team|not my team|only one affected|just my laptop|only my laptop|just my computer|just my device|only on my device|just on my laptop|just me and nobody else)\b",text) or text in ('me','myself'):
@@ -44,6 +48,9 @@ def summary(s):
     when = "I'm unsure when it began" if n is None else ("it just started" if not n else f"it started about {n} minute{'s' if n!=1 else ''} ago")
     who="your team" if s["scope"]=="team" else "just you"
     extra={"Urgent":" You've marked this urgent.","Low":" You said this can wait."}.get(s.get("urgency"),"")
+    if s.get("period"): when="it began "+s["period"]
+    features=", ".join(v for v in (s.get("symptom"),s.get("site")) if v)
+    if features: extra=" Details: "+features+"."+extra
     return f"So the {s['service']} issue affects {who}, and {when}.{extra}"
 
 async def phrase(stage,service,scope):
@@ -109,6 +116,7 @@ async def respond(t: Turn):
                 question=None
         finally:
             s["busy"]=False
+        inference(bool(question))
         source="Qwen · generated question" if question else "Guided fallback"
         return say(prefix+(question or fallback))
     if s.get('busy'):
@@ -118,6 +126,10 @@ async def respond(t: Turn):
     goodbye = "Thank you for contacting EchoDesk. Have a great day. Goodbye!"
     if text in ("end call", "stop call", "bye", "goodbye", "good bye", "hang up"):
         return say(goodbye, True)
+    if re.search(r"\b(?:otp|passcode|pin|\d{4,})\b",text) or ("password" in text and not re.fullmatch(
+            r"(?:i |i've )?(?:forgot|forgotten|lost|need to reset) (?:my )?password",text)):
+        return say("Please leave out private details and codes. Can you rephrase that?")
+    if "password" in text: text="sign-in failed"
     if s.get("followup"):
         if text in ("no", "no thanks", "no thank you", "nope", "nothing else", "no nothing else",
                     "that's all", "thats all", "no that's all", "that's it", "no that's it", "all good",
@@ -145,6 +157,7 @@ async def respond(t: Turn):
         return say("Let's start again. What's happening?")
     if re.search(r"\b(password|otp|passcode|pin|\d{4,})\b",text):
         return say("Please leave out private details and codes. Can you rephrase that?")
+    s['origin']=key
     level=urgency(text)
     if level:
         s.update(urgency=level,correcting=False)
@@ -155,6 +168,7 @@ async def respond(t: Turn):
     if s.get("checking"):
         if text in ("yes","yes it worked","worked","fixed","it worked","resolved","it works","it works now","that worked","yes thanks","yes it did"):
             s.update(checking=False,followup=True,ready=False)
+            s["fixed"]=True
             return say("Glad that worked. No report was filed. Is there anything else I can help you with today?")
         skip=text in ("skip","skip troubleshooting","file a report","create a ticket","report it")
         if not skip and not re.search(r"\b(no|nope|still|didn't|did not|doesn't|failed|not working|not fixed|not resolved)\b",text):
@@ -170,6 +184,7 @@ async def respond(t: Turn):
                 num,count,high=record(s.get("report_key", key),s)
             except (sqlite3.Error,OSError):
                 return say("I couldn't verify the save. Say confirm report to retry or cancel to stop.")
+            s["saved"]=True
             source='SQLite · saved locally'
             line=(f"I've linked your report to INC-{num}. That's {count} reports so far." if count>1
                   else f"I've logged this as INC-{num}.")
@@ -195,39 +210,79 @@ async def respond(t: Turn):
                 source="Keyword fallback"
         finally:
             s['busy']=False
+        inference(source==MODEL)
         if not service and len(matches(text))>1:
             s.update(ready=False,service=None)
             return say("Let's handle one issue at a time. Which service should we start with?")
         if service:
             if s.get("service")!=service:
+                if s.get("service"):
+                    for field in ("site","symptom","aware","pending_symptom"):
+                        s.pop(field,None)
                 s.update(checked=False,attempt=0,ready=False,description=text)
             s['service']=service
             s['correcting']=False
+    symptoms,sites=details(text)
+    if sites: s["site"]=sites[0]
+    if len(symptoms)==1:
+        s["symptom"]=symptoms[0]
+        s.pop("pending_symptom",None)
+    if len(symptoms)>1:
+        s.update(ready=False,pending_symptom=True)
+    if s.get("pending_symptom"):
+        if text in ("skip","unsure","not sure"):
+            s.pop("pending_symptom",None)
+            s.pop("symptom",None)
+        else:
+            return say("Which symptom should I record? Describe one, or say skip.")
     scope=impact(text)
     if scope:
         s.update(scope=scope,correcting=False)
     minutes=duration(text)
-    if minutes is not ...:
+    period=re.search(r"\b(yesterday(?: morning| evening| afternoon)?|this morning|last night|this afternoon|this evening)\b",text)
+    if period:
+        s.update(minutes=None,period=period[0],correcting=False)
+    elif minutes is not ...:
+        s.pop("period",None)
         s.update(minutes=minutes,correcting=False)
+    elif re.search(r"\b(started|began|since|ago|onset|start time|last week|today|o'clock|last monday|last tuesday|last wednesday|last thursday|last friday)\b",text) or (
+            (s.get('ready') or s.get('correcting')) and re.search(r"\b(actually|instead|correction|earlier|later|last week|today|o'clock)\b",text)
+            and not (scope or sites or symptoms or level or matches(text))):
+        s.pop("minutes",None)
+        s.pop("period",None)
+        s.update(ready=False,correcting=False)
+        return say("I missed the new start time. About how many minutes ago, or say unknown.")
+    if s.get('ready') and minutes is ... and not (period or scope or sites or symptoms or level or matches(text)):
+        s.update(ready=False,correcting=True)
+        return say("I didn’t catch the correction. Tell me which detail to change, or say start over.")
     if not s.get('service'):
         return say("Which service is giving you trouble? I can help with VPN, email, Wi-Fi, printers, Teams or sign-in.")
+    if not s.get("aware") and recent(s):
+        s["aware"]=True
+        s["context"]=True
+    prefix=""
+    if s.pop("context",False):
+        prefix="There’s a recent similar report. I'll check whether yours matches. "
+    if prefix and s["service"]=="VPN" and not s.get("symptom") and not s.get("scope"):
+        return say(prefix+"Is it an authentication error, a timeout, or something else? You can say skip.")
     if not s.get('scope'):
-        return await ask("scope", f"Is the {s['service']} issue affecting just you, or your team too?")
+        return await ask("scope", f"Is the {s['service']} issue affecting just you, or your team too?",prefix)
     if s['scope']=='individual' and not s.get('checked'):
         s['busy']=True
         try:
             try:
                 step=await asyncio.wait_for(check_for(s["service"],s.get("description","")),1.25)
             except TimeoutError:
+                inference(False)
                 step=1
         finally:
             s['busy']=False
         s.update(step=step,checking=True,ready=False)
-        return say(BOOK[s["service"]][step]+" Did that fix it? Say yes, no, or skip.")
+        return say(prefix+BOOK[s["service"]][step]+" Did that fix it? Say yes, no, or skip.")
     if 'minutes' not in s:
-        return await ask("minutes", "When did you first notice it? A rough number of minutes is fine.")
+        return await ask("minutes", "When did you first notice it? A rough number of minutes is fine.",prefix)
     if s.get('correcting'):
         return say("Tell me the corrected detail, or say start over.")
     s['ready']=True
-    return say(summary(s))
+    return say(prefix+summary(s))
 

@@ -1,12 +1,12 @@
 let data=[],days=0,service='',bucket=-1,period=[],bins=[],current,epoch=0,version=''
 const names={VPN:'VPN',email:'Email','Wi-Fi':'Wi-Fi',Printer:'Printer',Teams:'Teams','Sign-in':'Sign-in'},colors=['#535be2','#19bba6','#fcad48','#ac65e9','#ec637b','#279ade']
 const date=(t,opt)=>new Date(t*1000).toLocaleString('en-GB',opt||{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
-const signal=r=>r.reports.some(x=>x.scope==='team')?'Team impact':r.reports.length>1?'Multiple reports':'Individual'
+const signal=r=>r.reports.some(x=>x.scope==='team')?'Team impact':r.sessions>1?'Multiple sessions':'Individual'
 const needs=r=>['P1','P2'].includes(r.priority)&&r.status!=='Resolved'
 const post=(url,body)=>fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
 function locked(){
  epoch++;data=[];period=[];current=null;version='';$('detail').close()
- for(const id of ['list','timeline','metrics','services','bars','title','reason','total','summary','insight','brief','performance'])$(id).replaceChildren()
+ for(const id of ['list','timeline','metrics','services','bars','title','reason','total','summary','insight','brief','performance','activity'])$(id).replaceChildren()
  $('board').hidden=$('logout').hidden=true;$('gate').hidden=false
 }
 async function refresh(){
@@ -22,6 +22,29 @@ async function refresh(){
   $('notice').textContent='';$('sync').innerHTML='<i class="dot"></i>Synced '+new Date().toLocaleTimeString()
   const key=raw+Math.floor(Date.now()/60000)
   if(version!==key){render();version=key}
+  if(current && $('detail').open){
+    const fresh=data.find(r=>r.id===current.id)
+    if(!fresh||current.reports.length!==fresh.reports.length||current.history.length!==fresh.history.length){
+      $('error').textContent='Incident changed. Reopen before copying or saving.'
+      $('brief').replaceChildren()
+      for(const b of document.querySelectorAll('.drafts button'))b.disabled=true
+      current=null
+      $('save').disabled=true
+    }
+  }
+  const act=await fetch('/activity')
+  if(seq!==epoch)return
+  if(act.status===401)return locked()
+  if(act.ok){
+    const a=await act.json()
+    if(seq!==epoch)return
+    const pct=(n,d)=>d?Math.round(100*n/d)+'%':'—'
+    $('activity').replaceChildren()
+    for(const [label,value] of [['Self-service',pct(a.fixed,a.saved+a.fixed)],['Fixed without ticket',a.fixed],['AI fallback',pct(a.fallbacks,a.requests)],['Mean turn',a.ms==null?'—':a.ms+' ms'],['Turns',a.turns]]){
+      const cell=node($('activity'),'div')
+      node(cell,'small','',label);node(cell,'strong','',value)
+    }
+  }
  }catch{if(seq===epoch)$('notice').textContent='Could not sync. Check your local server.'}
 }
 $('gate').onsubmit=async e=>{
@@ -80,6 +103,9 @@ function render(){
  node(entry,'small','',name);node(entry,'b','',value);node(entry,'small','',caption)
  if(name.startsWith('Active'))entry.onclick=()=>{service='';bucket=-1;$('query').value='';$('filter').value=name==='Active major'?'Active major':'Overdue';render();$('list').scrollIntoView({block:'nearest'})}
  }
+ const delays=period.filter(x=>x.detect!=null).map(x=>x.detect)
+ const secs=delays.length?Math.round(delays.reduce((a,b)=>a+b,0)/delays.length):null
+ node($('summary'),'span','', 'Mean time to flag · '+(secs==null?'—':secs+'s'))
  const points=$('plot').selectedIndex?period.map(r=>r.reports.at(-1)):reports
  $('range').textContent=days===1?'4-hour intervals':step===86400?'Daily':step/86400+'-day intervals'
  bins=Array.from({length:n},(_,i)=>{
@@ -117,26 +143,40 @@ function queue(){
  for(const r of rows){
  const el=node($('list'),'button','item')
  node(el,'strong','',r.id);const s=node(el,'span','flex');node(s,'i').innerHTML=icon(r.service);node(s,'span','',names[r.service])
- node(el,'span','',r.reports.length);const tag=node(el,'span');node(tag,'b',r.priority.toLowerCase(),r.priority);node(tag,'span','',signal(r))
+ node(el,'span','',r.reports.length+' / '+r.sessions);const tag=node(el,'span');node(tag,'b',r.priority.toLowerCase(),r.priority);node(tag,'span','',signal(r))
  node(el,'span','tag '+(r.status==='Resolved'?'resolved':r.status==='In review'?'review':''),r.status)
  node(el,'small',sla(r)==='Overdue'?'late':'',remaining(r));node(el,'span').innerHTML=icon('next')
  el.onclick=()=>detail(r)
  }
 }
+function selectDraft(id){
+ for(const b of document.querySelectorAll('.drafts button')){
+  b.classList.toggle('primary',b.id===id)
+  b.setAttribute('aria-pressed',String(b.id===id))
+ }
+}
 function detail(r){
+ draftID++
+ selectDraft('generate')
  current=r;$('error').textContent='';$('title').textContent=r.id+' · '+names[r.service];$('reason').textContent=r.reason+(r.major?' · Major incident candidate':'')
  $('brief').replaceChildren();$('generate').disabled=false
  $('insight').replaceChildren()
  node($('insight'),'strong','',r.priority+' priority · '+sla(r)+' · '+remaining(r))
  node($('insight'),'p','small','Target '+(r.target<3600?r.target/60+' min':r.target/3600+' h')+' from first report · Due '+date(r.due))
  if(r.hypothesis)node($('insight'),'p','','Possible cause to verify — '+r.hypothesis)
+ $('save').disabled=false
+ for(const b of document.querySelectorAll('.drafts button'))b.disabled=false
+ node($('insight'),'strong','',r.reports.length+' reports · '+r.sessions+' sessions · '+r.strength)
+ node($('insight'),'p','',r.basis+'. '+evidence(r))
+ node($('insight'),'small','','Sessions can include repeat callers. Verify any common cause.')
  $('timeline').replaceChildren();$('status').value=r.status
  for(const h of r.history)node($('timeline'),'p','small',date(h.stamp)+' · '+h.status)
  if(r.status==='Open'&&r.reviewed&&r.reviewed<r.reports.length&&r.history[0]?.status==='Resolved')node($('timeline'),'p','small','Reopened after another report')
  for(const x of r.reports){
  const div=node($('timeline'),'div');node(div,'strong','',date(x.created)+' · '+x.channel+' · '+x.urgency+' · '+(x.scope==='team'?'Team':'Individual'))
+ node(div,'p','small',[x.symptom,x.site].filter(Boolean).join(' · '))
  if(x.attempt)node(div,'p','','Unsuccessful check · '+x.attempt)
- node(div,'p','small',x.minutes==null?'Start time unknown':'Started '+x.minutes+' min before reporting')
+ node(div,'p','small',x.period?'Latest report’s start · '+x.period:x.minutes==null?'Start time unknown':'Started '+x.minutes+' min before reporting')
  }
  $('detail').showModal()
 }
@@ -160,21 +200,26 @@ setInterval(()=>{if(!$('board').hidden&&!document.hidden)refresh()},4000)
 $('plot').onchange=()=>{bucket=-1;render()}
 $('generate').onclick=async()=>{
  const r=current
+ selectDraft('generate')
+ const start=performance.now()
+ const seq=++draftID
  $('generate').disabled=true;$('brief').textContent='Preparing a handover…'
  try{
  const res=await post('/incidents/'+r.id.slice(4)+'/brief',{})
- if(current!==r)return
+ if(current!==r||seq!==draftID)return
  if(res.status===401)return locked()
  if(!res.ok)throw Error()
  const d=await res.json()
- if(current!==r)return
+ if(current!==r||seq!==draftID)return
  const fresh=data.find(x=>x.id===r.id)
  if(d.count!==r.reports.length||d.revision!==r.history.length||fresh?.reports.length!==d.count||fresh.history.length!==d.revision){
  $('brief').textContent='Incident changed. Reopen it to refresh.';return}
  const box=$('brief');box.replaceChildren()
- node(box,'strong','',d.source);node(box,'p','',d.summary)
+ node(box,'strong','',d.source+' · '+((performance.now()-start)/1000).toFixed(2)+' s')
+ if(d.diagnostic)node(box,'p','small diagnostic','Fallback reason · '+d.diagnostic)
+ node(box,'p','',r.sessions+' sessions · '+r.strength+' · '+evidence(r));node(box,'p','',d.summary)
  const latest=r.reports[0]
- const onset=latest.minutes==null?'Onset unknown':'Reported onset '+date(latest.created-latest.minutes*60)
+ const onset=latest.period?'Latest report’s start · '+latest.period:latest.minutes==null?'Onset unknown':'Latest report’s estimated start '+date(latest.created-latest.minutes*60)
  node(box,'p','small',r.id+' · '+onset+' · '+(r.status==='Resolved'?'Resolved '+date(r.changed):'Due '+date(r.due)))
  node(box,'strong','','Suggested next step');node(box,'p','',d.recommendation)
  if(r.status!=='Resolved'&&r.hypothesis){
@@ -185,9 +230,39 @@ $('generate').onclick=async()=>{
  }
  const copy=node(box,'button','btn','Copy handover')
  copy.onclick=async()=>{
- try{await navigator.clipboard.writeText(r.id+' · '+r.service+' · '+r.priority+' · '+r.status+'\n'+Array.from(box.children).filter(x=>x!==copy).map(x=>x.innerText).join('\n'));copy.textContent='Copied'}
+ try{await navigator.clipboard.writeText(r.id+' · '+r.service+' · '+r.priority+' · '+r.status+'\n'+Array.from(box.children).filter(x=>x!==copy&&!x.classList.contains('diagnostic')).map(x=>x.innerText).join('\n'));copy.textContent='Copied'}
  catch{copy.textContent='Select text to copy manually'}
  }
- }catch{if(current===r)$('brief').textContent='No handover available. Retry after refreshing.'}
- finally{if(current===r)$('generate').disabled=false}
+ }catch{if(current===r&&seq===draftID)$('brief').textContent='No handover available. Retry after refreshing.'}
+ finally{if(current===r&&seq===draftID)$('generate').disabled=false}
 }
+
+let draftID=0
+function evidence(r){
+ return [r.symptom.join(', ')||'Symptom unspecified',r.site.join(', ')||'Location unspecified'].join(' · ')
+}
+function draft(exec){
+ selectDraft(exec?'executive':'advisory')
+ draftID++
+ const r=current
+ if(!r)return
+ $('generate').disabled=false
+ const box=$('brief');box.replaceChildren()
+ const resolved=r.status==='Resolved'
+ const team=r.reports.some(x=>x.scope==='team')
+ const svc=names[r.service]
+ const message=exec?
+  [r.id+' · '+svc+' · '+r.priority+' · '+r.status,
+   r.reports.length+(r.reports.length===1?' report':' reports')+' across '+r.sessions+(r.sessions===1?' session. ':' sessions. ')+(team?'Team impact reported.':'Individual impact reported.'),
+   evidence(r)+'. '+r.reason+'.',
+   resolved?'Marked resolved '+date(r.changed)+'. Confirm recovery with affected users.':'Resolution target '+date(r.due)+'. Verify impact and service health before wider escalation.'].join('\n'):
+  (resolved?'The service desk has marked the '+svc+' issue resolved. If you still have trouble, contact IT and mention '+r.id+'.':
+    'We have received reports of trouble with '+svc+'. The scope and cause are unconfirmed. If affected, contact IT and mention '+r.id+'. Please leave out passwords and verification codes.')
+ node(box,'strong','','Template draft · review before sharing')
+ const area=node(box,'textarea');area.value=message;area.rows=7;area.setAttribute('aria-label','Editable draft')
+ const copy=node(box,'button','btn','Copy draft')
+ copy.onclick=async()=>{try{await navigator.clipboard.writeText(area.value);copy.textContent='Copied'}catch{area.select();copy.textContent='Press Cmd+C or Ctrl+C'}}
+ area.oninput=()=>copy.textContent='Copy draft'
+}
+$('executive').onclick=()=>draft(true)
+$('advisory').onclick=()=>draft(false)

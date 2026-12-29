@@ -9,6 +9,6 @@ with TestClient(app) as client:
     assert "offline-test" not in page.text
     assert client.get("/healthz").json() == {"gateway":"up"}
     assert client.post("/voice").status_code == 403
-    for route in ("/operations","/incidents","/docs","/openapi.json","/login","/turn"):
+    for route in ("/operations","/incidents","/docs","/openapi.json","/login","/turn","/activity"):
         assert client.get(route).status_code == client.post(route,json={}).status_code == 404
 print("PASS · dial link, liveness, unsigned request rejection and private routes absent")

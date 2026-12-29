@@ -10,7 +10,7 @@ StateDirectory=echodesk
 Environment=HOME=/var/lib/echodesk
 Environment=PYTHONDONTWRITEBYTECODE=1
 
-ExecStart=/opt/echodesk/.venv/bin/python -m uvicorn echodesk_studio_v5.app:app --host 127.0.0.1 --port 8012 --workers 1 --no-access-log
+ExecStart=/opt/echodesk/.venv/bin/python -m uvicorn echodesk_studio_v6.app:app --host 127.0.0.1 --port 8012 --workers 1 --no-access-log
 Restart=on-failure
 RestartSec=5
 UMask=0077

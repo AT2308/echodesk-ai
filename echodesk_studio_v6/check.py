@@ -37,13 +37,13 @@ async def model_test():
     if not draft["source"].startswith("Qwen"):
         print("CHECK · Handover fallback ·",draft.get("diagnostic","unknown"))
         return False
-    print(f"PASS · Qwen handover and suggested action in {time.monotonic()-start:.2f}s")
+    print(f"PASS · Qwen action selection and record-based handover in {time.monotonic()-start:.2f}s")
     return True
 
 if __name__=="__main__":
     for name in ("verify","phone"):
         subprocess.run([sys.executable,"-m",__package__+"."+name],check=True)
-    subprocess.run([sys.executable,"-m","unittest",__package__+".test_v5"],check=True)
+    subprocess.run([sys.executable,"-m","unittest",__package__+".test_v5",__package__+".test_v6",__package__+".test_handover"],check=True)
     if not asyncio.run(model_test()):
         sys.exit(1)
     print("PASS · Local checks complete. A real Twilio call is still required.")
